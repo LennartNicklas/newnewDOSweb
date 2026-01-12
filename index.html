@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>DOS Terminal</title>
+
+<style>
+body {
+    margin: 0;
+    background: black;
+    color: #00ff00;
+    font-family: "Courier New", monospace;
+    font-size: 16px;
+}
+
+#terminal {
+    padding: 15px;
+    height: 100vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    white-space: pre-wrap;
+}
+
+.line {
+    margin: 2px 0;
+}
+
+.bold {
+    font-weight: bold;
+}
+
+#input-line {
+    display: flex;
+}
+
+#prompt {
+    margin-right: 6px;
+}
+
+#user-input {
+    background: none;
+    border: none;
+    outline: none;
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    width: 100%;
+}
+</style>
+</head>
+
+<body>
+
+<div id="terminal"></div>
+
+<script>
+// ========================
+// TERMINATE CHECK (UNLOCK)
+// ========================
+if (localStorage.getItem("dos_terminated") === "true") {
+    document.body.innerHTML = `
+        <div style="
+            background:black;
+            color:red;
+            font-family:Courier New, monospace;
+            height:100vh;
+            display:flex;
+            flex-direction:column;
+            align-items:center;
+            justify-content:center;
+            font-size:22px;
+        ">
+            <div>ACCESS TERMINATED</div>
+            <div style="margin-top:20px; font-size:16px; color:#00ff00;">
+                ADMIN CODE:
+                <input id="unlock" style="
+                    background:black;
+                    color:#00ff00;
+                    border:1px solid #00ff00;
+                    font-family:inherit;
+                ">
+            </div>
+        </div>
+    `;
+
+    const unlock = document.getElementById("unlock");
+    unlock.focus();
+
+    unlock.addEventListener("keydown", e => {
+        if (e.key === "Enter" && unlock.value === "12281228") {
+            localStorage.removeItem("dos_terminated");
+            location.reload();
+        }
+    });
+
+    throw new Error("Terminated");
+}
+
+// ========================
+// TERMINÁL FELÉPÍTÉS
+// ========================
+const terminal = document.getElementById("terminal");
+
+let boldMode = false;
+let adminMode = localStorage.getItem("dos_admin") === "true";
+
+// fejléc
+addLine("Microsoft(R) DOS Emulator");
+addLine("Type HELP for commands");
+addLine("");
+
+// input sor
+const inputLine = document.createElement("div");
+inputLine.id = "input-line";
+inputLine.innerHTML = `<span id="prompt">C:\\&gt;</span><input id="user-input" autofocus>`;
+terminal.appendChild(inputLine);
+
+const input = document.getElementById("user-input");
+
+// ========================
+// ENTER KEZELÉS
+// ========================
+input.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+        const cmd = input.value.trim();
+        input.value = "";
+        if (!cmd) return;
+
+        addLine("C:\\> " + cmd, boldMode);
+        handleCommand(cmd);
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+});
+
+// ========================
+// PARANCSOK
+// ========================
+function handleCommand(cmd) {
+    const c = cmd.toLowerCase();
+
+    // HELP
+    if (c === "help") {
+        output([
+            "HELP",
+            "CLS",
+            "DATE",
+            "TIME",
+            "BOLD ON / BOLD OFF",
+            "NOTE <text>",
+            "NOTE LIST",
+            "NOTE CLEAR"
+        ]);
+    }
+
+    else if (c === "cls") {
+        terminal.innerHTML = "";
+        terminal.appendChild(inputLine);
+    }
+
+    else if (c === "date") {
+        output([new Date().toLocaleDateString()]);
+    }
+
+    else if (c === "time") {
+        output([new Date().toLocaleTimeString()]);
+    }
+
+    else if (c === "bold on") {
+        boldMode = true;
+        output(["Bold mode enabled"]);
+    }
+
+    else if (c === "bold off") {
+        boldMode = false;
+        output(["Bold mode disabled"]);
+    }
+
+    // NOTE
+    else if (c.startsWith("note")) {
+        handleNote(cmd);
+    }
+
+    // TITKOS ADMIN
+    else if (c === "admin") {
+        output(["Enter admin code:"]);
+        input.addEventListener("keydown", adminUnlock, { once: true });
+    }
+
+    // ADMIN PARANCSOK
+    else if (adminMode && c === "admininfo") {
+        output(["ADMIN MODE ACTIVE"]);
+    }
+
+    else if (adminMode && c === "terminate access") {
+        localStorage.setItem("dos_terminated", "true");
+        location.reload();
+    }
+
+    else {
+        output(["Unknown command"]);
+    }
+}
+
+// ========================
+// ADMIN UNLOCK
+// ========================
+function adminUnlock(e) {
+    if (e.key === "Enter" && input.value === "12281228") {
+        adminMode = true;
+        localStorage.setItem("dos_admin", "true");
+        input.value = "";
+        output(["ADMIN ACCESS GRANTED"]);
+    }
+}
+
+// ========================
+// NOTE LOGIKA
+// ========================
+function handleNote(cmd) {
+    const param = cmd.substring(4).trim();
+    let notes = JSON.parse(localStorage.getItem("dos_notes") || "[]");
+
+    if (param.toLowerCase() === "list") {
+        if (notes.length === 0) output(["No notes saved"]);
+        else notes.forEach((n, i) => output([`${i+1}. ${n}`]));
+    }
+    else if (param.toLowerCase() === "clear") {
+        localStorage.removeItem("dos_notes");
+        output(["Notes cleared"]);
+    }
+    else if (param) {
+        notes.push(param);
+        localStorage.setItem("dos_notes", JSON.stringify(notes));
+        output(["Note saved"]);
+    }
+    else {
+        output(["Usage: NOTE <text>"]);
+    }
+}
+
+// ========================
+// SEGÉD FÜGGVÉNYEK
+// ========================
+function addLine(text, bold = false) {
+    const div = document.createElement("div");
+    div.className = "line";
+    if (bold) div.classList.add("bold");
+    div.textContent = text;
+    terminal.insertBefore(div, inputLine);
+}
+
+function output(lines) {
+    lines.forEach(l => addLine(l));
+}
+</script>
+
+</body>
+</html>
